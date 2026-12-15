@@ -8,6 +8,7 @@ from tempfile import NamedTemporaryFile
 from core.data_manager import HALF_SIZE, ROOT
 from core.game_state import GameState
 from entity.combat import Bullet, Enemy
+from entity.player import Player
 
 
 def atomic_write(path, content):
@@ -23,7 +24,7 @@ def atomic_write(path, content):
 
 class SaveManager:
     slots = range(1, 4)
-    version = 1
+    version = 2
 
     def __init__(self, rules, directory=ROOT / "saves"):
         self.rules = rules
@@ -60,10 +61,13 @@ class SaveManager:
     def _decode(self, content):
         try:
             data = json.loads(content.decode("utf-8"))
-            if data["version"] != self.version:
+            if data["version"] not in (1, self.version):
                 raise ValueError("Unknown save version")
             stamp = datetime.fromisoformat(data["time"])
             raw = data["battle"]
+            if data["version"] == 1:
+                raw["player"] = {"hp": raw.pop("hp")}
+            raw["player"] = Player(**raw["player"])
             if set(raw) != {f.name for f in fields(GameState)}:
                 raise ValueError("Incomplete save")
             if not isinstance(raw["enemies"], list) or not isinstance(raw["bullets"], list):
@@ -77,16 +81,22 @@ class SaveManager:
         return stamp.strftime("%Y-%m-%d %H:%M:%S"), state
 
     def _validate(self, state):
-        if not all(type(n) is int for n in (state.wave, state.hp, state.spawned)):
+        player = state.player
+        rules = self.rules.player
+        if not all(type(n) is int for n in (state.wave, state.spawned, player.level, player.xp)):
             raise ValueError("Invalid counters")
-        if not (state.wave >= 1 and 0 < state.hp <= self.rules.max_hp
+        if not (player.level >= 1 and 0 <= player.xp < player.xp_needed(rules)
+                and 0 < player.hp <= player.max_hp(rules)):
+            raise ValueError("Invalid player")
+        if not (state.wave >= 1
                 and len(state.enemies) <= state.spawned <= self.rules.enemy_count(state.wave)):
             raise ValueError("Invalid battle")
-        numbers = [state.spawn_timer, state.shot_timer]
-        for item in state.enemies + state.bullets:
-            numbers.extend(vars(item).values())
+        numbers = [state.spawn_timer, state.shot_timer, player.hp, player.multiplier(rules)]
+        for enemy in state.enemies:
+            if enemy.kind not in self.rules.enemies or enemy.hp <= 0 or enemy.distance() < HALF_SIZE:
+                raise ValueError("Invalid enemy")
+            numbers.extend((enemy.hp, enemy.x, enemy.y, enemy.cooldown))
+        for bullet in state.bullets:
+            numbers.extend(vars(bullet).values())
         if not all(type(n) in (int, float) and isfinite(n) for n in numbers):
             raise ValueError("Invalid number")
-        if any(e.distance() < HALF_SIZE or type(e.hp) is not int or e.hp <= 0
-               for e in state.enemies):
-            raise ValueError("Invalid enemy")

@@ -8,8 +8,9 @@ from core.data_manager import PLAYER
 class Enemy:
     x: float
     y: float
-    hp: int
+    hp: float
     cooldown: float = 0
+    kind: str = "circle"
 
     def distance(self):
         return hypot(self.x - PLAYER[0], self.y - PLAYER[1])

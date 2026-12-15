@@ -1,0 +1,16 @@
+{
+  "circle": {
+    "speed": 60,
+    "hp_per_wave": 5,
+    "damage_per_wave": 1,
+    "attack_interval": 1,
+    "xp": 10
+  },
+  "triangle": {
+    "speed": 90,
+    "hp_per_wave": 3,
+    "damage_per_wave": 0.5,
+    "attack_interval": 1,
+    "xp": 15
+  }
+}

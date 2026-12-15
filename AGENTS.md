@@ -29,7 +29,7 @@
 
 ## 資料管理
 
-- 靜態戰鬥數值集中在 `data/battle.json`，由 `core/data_manager.py` 的 `DataManager` 載入並驗證。新增欄位時同步更新 `BattleRules`。JSON 使用 UTF-8 和英文 snake_case 鍵名。
-- `core/game_state.py` 的 `GameState` 管理執行狀態，敵人與子彈定義於 `entity/combat.py`。場景負責輸入與顯示，透過主程式取得設定和存檔管理物件。
+- 玩家、敵人、波次設定分別放在 `data/player.json`、`data/enemies.json`、`data/battle.json`，由 `core/data_manager.py` 的 `DataManager` 載入並驗證。新增欄位時同步更新對應的規則類別。JSON 使用 UTF-8 和英文 snake_case 鍵名。
+- `core/game_state.py` 的 `GameState` 管理執行狀態，玩家等級與命中經驗由 `entity/player.py` 管理，敵人與子彈定義於 `entity/combat.py`。場景負責輸入與顯示，透過主程式取得設定和存檔管理物件。
 - 玩家存檔統一經由 `core/save_manager.py` 的 `SaveManager` 讀寫，保留版本資訊、備份與原子替換。調整狀態欄位時考慮舊版存檔相容性並補上測試。
 - `saves/` 為本機資料，不納入 Git。測試使用暫存目錄，避免覆寫玩家資料。

@@ -1,14 +1,7 @@
 {
-  "max_hp": 100,
-  "shot_damage": 5,
-  "shot_speed": 360,
-  "shot_interval": 0.5,
-  "enemy_speed": 60,
-  "enemy_hp_per_wave": 5,
-  "enemy_damage_per_wave": 1,
-  "attack_interval": 1,
   "enemies_per_wave": 5,
   "spawn_interval": 0.85,
   "wave_delay": 1,
-  "lanes": [360, 160, 560, 260, 460, 110, 610]
+  "lanes": [360, 160, 560, 260, 460, 110, 610],
+  "spawn_order": ["circle", "circle", "triangle"]
 }

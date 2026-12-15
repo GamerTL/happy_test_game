@@ -1,0 +1,9 @@
+{
+  "max_hp": 100,
+  "shot_damage": 5,
+  "shot_speed": 360,
+  "shot_interval": 0.5,
+  "hp_per_level": 10,
+  "growth_rate": 0.1,
+  "xp_per_level": 100
+}
