@@ -1,12 +1,15 @@
+import json
+from dataclasses import asdict
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 import pygame
 
-import storage
-from battle import Battle, Enemy
+from core.data_manager import DataManager
+from core.game_state import GameState
+from core.save_manager import SaveManager
+from entity.combat import Enemy
 from main import STEP
 from scene import Action
 from scene.slots import Slots
@@ -17,20 +20,23 @@ def click(rect):
 
 
 class GameTests(unittest.TestCase):
+    def setUp(self):
+        self.rules = DataManager().rules
+
     def test_nearest_and_rate(self):
-        b = Battle(spawned=2, spawn_timer=2,
+        b = GameState(hp=self.rules.max_hp, spawned=2, spawn_timer=2,
                    enemies=[Enemy(1200, 120, 5), Enemy(1100, 360, 5)])
         for _ in range(60):
-            b.update(STEP)
+            b.update(STEP, self.rules)
         self.assertEqual(len(b.bullets), 2)
         self.assertEqual(b.bullets[0].x, 256 + 360)
         self.assertEqual(b.bullets[0].y, 360)
 
     def test_waves_and_death(self):
-        b = Battle()
+        b = GameState(hp=self.rules.max_hp)
         counts = {}
         for _ in range(60 * 300):
-            b.update(STEP)
+            b.update(STEP, self.rules)
             counts[b.wave] = max(counts.get(b.wave, 0), b.spawned)
             if not b.hp:
                 break
@@ -39,33 +45,72 @@ class GameTests(unittest.TestCase):
         self.assertEqual(b.hp, 0)
 
     def test_contact(self):
-        b = Battle(wave=3, spawned=1, spawn_timer=1, enemies=[Enemy(320, 360, 15)])
-        b.update(STEP)
+        b = GameState(hp=self.rules.max_hp, wave=3, spawned=1, spawn_timer=1, enemies=[Enemy(320, 360, 15)])
+        b.update(STEP, self.rules)
         self.assertEqual(b.hp, 97)
-        b.update(STEP)
+        b.update(STEP, self.rules)
         self.assertEqual(b.hp, 97)
 
     def test_slots(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(storage, "SAVES", Path(tmp)):
-            empty = Slots()
+        with tempfile.TemporaryDirectory() as tmp:
+            saves = SaveManager(self.rules, tmp)
+            empty = Slots(saves)
             self.assertIsNone(empty.handle_event(click(empty.rows[0][0])))
             for wave in range(1, 4):
-                b = Battle(wave=wave)
+                b = GameState(hp=self.rules.max_hp, wave=wave)
                 for _ in range(100):
-                    b.update(STEP)
-                scene = Slots(b)
+                    b.update(STEP, self.rules)
+                scene = Slots(saves, b)
                 event = click(scene.rows[wave - 1][0])
                 self.assertEqual(scene.handle_event(event), Action.RESUME)
-                load = Slots()
+                load = Slots(saves)
                 self.assertEqual(load.handle_event(event), Action.RESUME)
-                self.assertEqual(b, load.battle)
+                self.assertEqual(b, load.state)
                 for _ in range(120):
-                    b.update(STEP)
-                    load.battle.update(STEP)
-                self.assertEqual(b, load.battle)
-            self.assertEqual([row[2].wave for row in Slots().rows], [1, 2, 3])
-            overwrite = Slots(Battle())
+                    b.update(STEP, self.rules)
+                    load.state.update(STEP, self.rules)
+                self.assertEqual(b, load.state)
+            self.assertEqual([row[2].wave for row in Slots(saves).rows], [1, 2, 3])
+            overwrite = Slots(saves, GameState(hp=self.rules.max_hp))
             self.assertIsNone(overwrite.handle_event(event))
-            self.assertEqual(storage.load(3)[1].wave, 3)
+            self.assertEqual(saves.load(3)[1].wave, 3)
             self.assertEqual(overwrite.handle_event(event), Action.RESUME)
-            self.assertEqual(storage.load(3)[1].wave, 1)
+            self.assertEqual(saves.load(3)[1].wave, 1)
+
+    def test_custom_rules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "battle.json"
+            values = dict(asdict(self.rules), enemy_hp_per_wave=8, lanes=[300])
+            path.write_text(json.dumps(values), encoding="utf-8")
+            rules = DataManager(tmp).rules
+            state = GameState(hp=rules.max_hp, wave=2)
+            state.update(STEP, rules)
+            self.assertEqual(state.enemies[0].hp, 16)
+            self.assertLess(state.enemies[0].y, 301)
+            values["shot_interval"] = 0
+            path.write_text(json.dumps(values), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "shot_interval"):
+                DataManager(tmp)
+
+    def test_legacy_save_and_backup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            saves = SaveManager(self.rules, tmp)
+            path = Path(tmp) / "slot_1.json"
+            old = {"version": 1, "time": "2026-01-02T03:04:05", "battle": {
+                "wave": 2, "hp": 78, "spawned": 1, "spawn_timer": 0.1,
+                "shot_timer": 0.3, "enemies": [], "bullets": []}}
+            path.write_text(json.dumps(old), encoding="utf-8")
+            stamp, state = saves.load(1)
+            self.assertEqual(stamp, "2026-01-02 03:04:05")
+            self.assertEqual(state.hp, 78)
+            state.hp = 70
+            saves.save(1, state)
+            backup = path.with_suffix(".bak")
+            self.assertEqual(json.loads(backup.read_bytes()), old)
+            path.write_bytes(b"{")
+            self.assertIsNone(Slots(saves).rows[0][2])
+            saves.save(1, state)
+            self.assertEqual(json.loads(backup.read_bytes()), old)
+            self.assertEqual(saves.load(1)[1], state)
+            with self.assertRaises(ValueError):
+                saves.save(4, state)

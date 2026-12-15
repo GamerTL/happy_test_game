@@ -1,6 +1,5 @@
 import pygame
 
-import storage
 from . import Action
 from .ui import button, text
 
@@ -8,20 +7,21 @@ from .ui import button, text
 class Slots:
     back = pygame.Rect(32, 32, 124, 54)
 
-    def __init__(self, battle=None):
-        self.battle = battle
-        self.saving = battle is not None
+    def __init__(self, saves, state=None):
+        self.saves = saves
+        self.state = state
+        self.saving = state is not None
         self.title = "存檔" if self.saving else "讀取遊戲"
         self.notice = ""
         self.confirm = None
         self.rows = []
-        for slot in range(1, 4):
+        for slot in saves.slots:
             rect = pygame.Rect(260, 164 + (slot - 1) * 146, 760, 116)
             try:
-                stamp, saved = storage.load(slot)
+                stamp, saved = saves.load(slot)
             except FileNotFoundError:
                 stamp, saved = "空白存檔", None
-            except (OSError, ValueError, TypeError, KeyError, OverflowError):
+            except (OSError, ValueError):
                 stamp, saved = "無法讀取", None
             self.rows.append((rect, stamp, saved))
 
@@ -34,18 +34,18 @@ class Slots:
             if not rect.collidepoint(event.pos):
                 continue
             if self.saving:
-                if storage.slot_path(slot).exists() and self.confirm != slot:
+                if self.saves.exists(slot) and self.confirm != slot:
                     self.confirm = slot
                     self.notice = f"再次點擊存檔 {slot} 確認覆寫"
                     return
                 try:
-                    storage.save(slot, self.battle)
-                except OSError:
+                    self.saves.save(slot, self.state)
+                except (OSError, ValueError):
                     self.notice = "存檔失敗"
                     return
                 return Action.RESUME
             if saved is not None:
-                self.battle = saved
+                self.state = saved
                 return Action.RESUME
 
     def draw(self, screen):

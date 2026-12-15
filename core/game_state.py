@@ -1,96 +1,70 @@
 from dataclasses import dataclass, field
 from math import hypot
 
-PLAYER = (256, 360)
-MAX_HP = 100
-SHOT_DAMAGE = 5
-SHOT_SPEED = 360
-SHOT_INTERVAL = 0.5
-ENEMY_SPEED = 60
-ATTACK_INTERVAL = 1
-SPAWN_INTERVAL = 0.85
-LANES = (360, 160, 560, 260, 460, 110, 610)
+from core.data_manager import BULLET_RADIUS, HALF_SIZE, PLAYER, SIZE
+from entity.combat import Bullet, Enemy
 
 
 @dataclass
-class Enemy:
-    x: float
-    y: float
+class GameState:
     hp: int
-    cooldown: float = 0
-
-    def distance(self):
-        return hypot(self.x - PLAYER[0], self.y - PLAYER[1])
-
-
-@dataclass
-class Bullet:
-    x: float
-    y: float
-    vx: float
-    vy: float
-
-
-@dataclass
-class Battle:
     wave: int = 1
-    hp: int = MAX_HP
     spawned: int = 0
     spawn_timer: float = 0
     shot_timer: float = 0
     enemies: list = field(default_factory=list)
     bullets: list = field(default_factory=list)
 
-    def update(self, dt):
+    def update(self, dt, rules):
         if self.hp <= 0:
             return
         self.spawn_timer -= dt
-        if self.spawned < 5 * self.wave and self.spawn_timer <= 0:
-            y = LANES[self.spawned % len(LANES)]
-            self.enemies.append(Enemy(1248, y, 5 * self.wave))
+        if self.spawned < rules.enemy_count(self.wave) and self.spawn_timer <= 0:
+            y = rules.lanes[self.spawned % len(rules.lanes)]
+            self.enemies.append(Enemy(SIZE[0] - HALF_SIZE, y, rules.enemy_hp_per_wave * self.wave))
             self.spawned += 1
-            self.spawn_timer += SPAWN_INTERVAL
+            self.spawn_timer += rules.spawn_interval
 
         self.shot_timer = max(0, self.shot_timer - dt)
         if self.enemies and self.shot_timer <= 1e-9:
             target = min(self.enemies, key=Enemy.distance)
-            scale = SHOT_SPEED / target.distance()
+            scale = rules.shot_speed / target.distance()
             self.bullets.append(Bullet(*PLAYER, (target.x - PLAYER[0]) * scale,
                                        (target.y - PLAYER[1]) * scale))
-            self.shot_timer = SHOT_INTERVAL
+            self.shot_timer = rules.shot_interval
 
-        self.move_bullets(dt)
+        self.move_bullets(dt, rules)
         for enemy in self.enemies:
             distance = enemy.distance()
             # Stop the circle at the edge of the player's square.
             dx, dy = enemy.x - PLAYER[0], enemy.y - PLAYER[1]
-            contact = 32 + 32 * distance / max(abs(dx), abs(dy))
-            step = min(ENEMY_SPEED * dt, distance - contact)
+            contact = HALF_SIZE + HALF_SIZE * distance / max(abs(dx), abs(dy))
+            step = min(rules.enemy_speed * dt, distance - contact)
             enemy.x -= dx * step / distance
             enemy.y -= dy * step / distance
             enemy.cooldown -= dt
             if distance - step <= contact + 1e-8 and enemy.cooldown <= 1e-9:
-                self.hp = max(0, self.hp - self.wave)
-                enemy.cooldown = ATTACK_INTERVAL
+                self.hp = max(0, self.hp - rules.enemy_damage_per_wave * self.wave)
+                enemy.cooldown = rules.attack_interval
 
-        if not self.enemies and self.spawned == 5 * self.wave:
+        if not self.enemies and self.spawned == rules.enemy_count(self.wave):
             self.wave += 1
             self.spawned = 0
-            self.spawn_timer = 1
+            self.spawn_timer = rules.wave_delay
             self.bullets.clear()
 
-    def move_bullets(self, dt):
+    def move_bullets(self, dt, rules):
         active = []
         for bullet in self.bullets:
             bullet.x += bullet.vx * dt
             bullet.y += bullet.vy * dt
             for enemy in self.enemies:
-                if hypot(enemy.x - bullet.x, enemy.y - bullet.y) <= 36:
-                    enemy.hp -= SHOT_DAMAGE
+                if hypot(enemy.x - bullet.x, enemy.y - bullet.y) <= HALF_SIZE + BULLET_RADIUS:
+                    enemy.hp -= rules.shot_damage
                     if enemy.hp <= 0:
                         self.enemies.remove(enemy)
                     break
             else:
-                if 0 <= bullet.x <= 1280 and 0 <= bullet.y <= 720:
+                if 0 <= bullet.x <= SIZE[0] and 0 <= bullet.y <= SIZE[1]:
                     active.append(bullet)
         self.bullets = active
