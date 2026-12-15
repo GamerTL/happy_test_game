@@ -19,8 +19,8 @@ def draw_setup(screen, message, elapsed_ms):
     message.set_alpha(round(191.5 + 63.5 * math.cos(math.tau * elapsed_ms / 3000)))
     screen.blit(message, message.get_rect(center=screen.get_rect().center))
     pygame.draw.polygon(screen, WHITE, [
-        (32, 56), (73, 56), (57, 40), (61, 36),
-        (84, 59), (61, 82), (57, 78), (73, 62), (32, 62),
+        (84, 56), (43, 56), (59, 40), (55, 36),
+        (32, 59), (55, 82), (59, 78), (43, 62), (84, 62),
     ])
 
 
