@@ -1,16 +1,18 @@
 import pygame
 
 from . import Action
+from .ui import button, player
 
 
 class MainMenu:
     title = "Main Menu"
 
-    def __init__(self, font):
-        start = pygame.Rect(507, 416, 266, 80)
+    def __init__(self):
         self.buttons = [
-            (start, font.render("開始遊戲", True, "white"), Action.START),
-            (start.move(0, 101), font.render("結束遊戲", True, "white"), Action.EXIT),
+            (pygame.Rect(490, 338 + i * 96, 300, 74), label, action)
+            for i, (label, action) in enumerate([
+                ("開始遊戲", Action.START), ("讀取遊戲", Action.LOAD), ("離開遊戲", Action.EXIT)
+            ])
         ]
 
     def handle_event(self, event):
@@ -21,8 +23,9 @@ class MainMenu:
 
     def draw(self, screen):
         screen.fill("black")
-        mouse = pygame.mouse.get_pos()
+        player(screen, 544, 205)
+        for x in (606, 640, 674):
+            pygame.draw.circle(screen, "white", (x, 205), 4)
+        pygame.draw.circle(screen, "white", (736, 205), 32, 4)
         for rect, label, _ in self.buttons:
-            border = "white" if rect.collidepoint(mouse) else "#595959"
-            pygame.draw.rect(screen, border, rect, 1, 11)
-            screen.blit(label, label.get_rect(center=rect.center))
+            button(screen, rect, label, 36)
