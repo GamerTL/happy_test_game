@@ -7,6 +7,7 @@ from .ui import button, player, text
 
 class Defense:
     title = "防衛"
+    back_button = pygame.Rect(28, 636, 136, 56)
     save_button = pygame.Rect(1116, 636, 136, 56)
     menu_button = pygame.Rect(520, 414, 240, 64)
 
@@ -18,6 +19,8 @@ class Defense:
             if self.battle.hp <= 0:
                 if self.menu_button.collidepoint(event.pos):
                     return Action.BACK
+            elif self.back_button.collidepoint(event.pos):
+                return Action.BACK
             elif self.save_button.collidepoint(event.pos):
                 return Action.SAVE
 
@@ -35,4 +38,5 @@ class Defense:
             pygame.draw.circle(screen, "white", (round(enemy.x), round(enemy.y)), 32, 4)
         for bullet in b.bullets:
             pygame.draw.circle(screen, "white", (round(bullet.x), round(bullet.y)), 4)
+        button(screen, self.back_button, "回主選單", 26)
         button(screen, self.save_button, "存檔", 26)
